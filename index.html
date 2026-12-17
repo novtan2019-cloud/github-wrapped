@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Your year in code</title>
+<style>
+@font-face{font-family:Unbounded;font-weight:500;src:url(fonts/unbounded-latin-500-normal.woff2)}
+@font-face{font-family:Unbounded;font-weight:900;src:url(fonts/unbounded-latin-900-normal.woff2)}
+@font-face{font-family:'Space Grotesk';font-weight:500;src:url(fonts/space-grotesk-latin-500-normal.woff2)}
+@font-face{font-family:'Space Grotesk';font-weight:700;src:url(fonts/space-grotesk-latin-700-normal.woff2)}
+:root{--accent:#d4ff3f;--hot:#ff5ca8;--deep:#3b3bff;--paper:#fff6e9;--bar:clamp(14px,5vh,52px);color-scheme:dark}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{height:100dvh;overflow:hidden;background:#000;color:var(--paper);font:500 16px 'Space Grotesk',sans-serif}
+button,input{font:700 16px 'Space Grotesk',sans-serif;color:inherit;border:0;border-radius:99px;background:#ffffff17;padding:15px 24px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.main{background:var(--accent);color:#000}
+
+/* opening poster: projector beams, title, billing block */
+#start{height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(var(--bar) + 20px) 20px;position:relative;isolation:isolate}
+#start::before{content:"";position:fixed;inset:-40% -40% 0;z-index:-1;opacity:.75;filter:blur(30px);
+ background:conic-gradient(from 150deg at 50% 0,#0000,var(--deep) 8deg,#0000 17deg,#0000 24deg,var(--hot) 31deg,#0000 39deg,#0000 45deg,var(--deep) 52deg,#0000 60deg);
+ transform-origin:50% 0;animation:sweep 9s ease-in-out infinite alternate}
+h1{margin:auto 0 18px;font:900 clamp(44px,min(15vw,15vh),150px)/.95 Unbounded,sans-serif;text-transform:uppercase;text-shadow:0 0 50px #fff5;animation:title 1.8s cubic-bezier(.16,1,.3,1) both}
+h1 span{display:block;white-space:nowrap}
+#start>p{font-size:18px;opacity:.8}
+form{width:min(100%,380px);display:grid;gap:10px;margin:32px 0 auto}
+input{text-align:center;border:1px solid #fff5;background:#0009}
+#demo{background:none;text-decoration:underline;text-underline-offset:4px}
+#msg{min-height:1.4em;color:var(--accent)}
+#start>#billing{max-width:520px;font-size:12px;line-height:1.7;opacity:.55;padding-top:16px}
+
+/* the screening */
+#glow{position:fixed;inset:-10%;width:120%;height:120%;object-fit:cover;filter:blur(50px) brightness(.45) saturate(1.4)}
+#story{position:relative;height:100%;display:flex;flex-direction:column;gap:12px;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+#stage{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
+#frame{position:relative;width:min(100cqw,100cqh * 9 / 16);aspect-ratio:9/16}
+canvas#card{width:100%;height:100%;border-radius:18px;box-shadow:0 30px 90px #000c;touch-action:none;user-select:none;cursor:pointer}
+#bars{position:absolute;inset:9px 14px auto;display:flex;gap:4px;pointer-events:none}
+#bars i{flex:1;height:3px;border-radius:3px;background:#8888;overflow:hidden;box-shadow:0 0 3px #0008}
+#bars b{display:block;height:100%;width:0;background:#fff}
+#dock{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(100%,420px);margin:auto}
+#themes{display:flex;gap:8px}
+#themes button{width:28px;height:28px;padding:0;border:2px solid #0000;background-clip:padding-box!important}
+#themes button[aria-pressed=true]{border-color:#fff}
+#open{padding:12px 34px}
+#repo{color:inherit;opacity:.6;font-size:13px;text-align:center;text-decoration:none}
+
+dialog{color:inherit;background:#121116;border:1px solid #ffffff1f;border-radius:28px;padding:22px;width:min(100% - 24px,380px);margin:auto auto max(12px,env(safe-area-inset-bottom))}
+dialog[open]{display:grid;gap:10px;animation:rise .35s cubic-bezier(.16,1,.3,1)}
+dialog::backdrop{background:#000a;backdrop-filter:blur(8px)}
+dialog h2{font:900 18px Unbounded,sans-serif;text-align:center;margin-bottom:6px}
+#note{text-align:center;font-size:14px;min-height:1.3em}
+
+/* film grain and curtain */
+#grain{position:fixed;inset:-100px;pointer-events:none;opacity:.09;z-index:5;animation:grain .6s steps(4) infinite;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;background:#000;z-index:6;pointer-events:none}
+body::before{top:0}body::after{bottom:0}
+body.cut::before,body.cut::after{animation:cut 1.2s ease-in-out}
+@keyframes cut{45%,55%{height:50.5%}}
+@keyframes sweep{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+@keyframes title{from{opacity:0;letter-spacing:.25em;filter:blur(14px)}}
+@keyframes rise{from{opacity:0;transform:translateY(40px)}}
+@keyframes grain{25%{transform:translate(40px,-30px)}50%{transform:translate(-50px,20px)}75%{transform:translate(20px,50px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+</style>
+</head>
+<body>
+<main id="start">
+  <h1><span>Your</span><span>year</span><span>in code</span></h1>
+  <p>Every commit, on the big screen.</p>
+  <form onsubmit="return false">
+    <input id="user" placeholder="GitHub username" aria-label="GitHub username" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button class="main">Play my year</button>
+    <button type="button" id="demo">Watch the trailer</button>
+    <p id="msg" role="status"></p>
+  </form>
+  <p id="billing">Starring your commits, with pull requests in a supporting role. An unofficial fan project, not affiliated with GitHub.</p>
+</main>
+<canvas id="glow" width="27" height="48" aria-hidden="true" hidden></canvas>
+<div id="story" hidden>
+  <div id="stage"><div id="frame">
+    <canvas id="card" width="1080" height="1920" tabindex="0" aria-label="Story card. Use arrow keys to move."></canvas>
+    <div id="bars"></div>
+  </div></div>
+  <div id="dock">
+    <div id="themes" role="group" aria-label="Colour theme"></div>
+    <button id="open" class="main">Share</button>
+  </div>
+  <a id="repo" target="_blank" rel="noopener">★ Star on GitHub</a>
+</div>
+<dialog id="sheet" aria-label="Share this scene">
+  <h2>Share this scene</h2>
+  <button id="share" class="main">Image</button>
+  <button id="video">Video</button>
+  <p id="note" role="status"></p>
+  <button id="close">Close</button>
+</dialog>
+<div id="grain" aria-hidden="true"></div>
+<script>
+if (location.protocol === 'file:') document.getElementById('msg').textContent = 'Opened as a file, so the app cannot load. Run "python -m http.server" in this folder, then open http://localhost:8000';
+</script>
+<script src="config.js"></script>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
