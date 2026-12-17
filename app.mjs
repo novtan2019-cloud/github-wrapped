@@ -1,20 +1,28 @@
 import { summarise, demoData } from './stats.mjs';
-import { buildDeck, setTheme, THEMES, W, H } from './cards.mjs';
+import { buildDeck, countdown, setSize, setTheme, THEMES } from './cards.mjs';
+import { startScore, boom, mute, audioTracks } from './score.mjs';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#card'), g = canvas.getContext('2d');
 const DURATION = 7;
+let mode = 'share', muted = false, boomed = false;
+function fit() {
+  if (recording) return;
+  const wide = innerWidth > innerHeight;
+  setSize(wide);
+  canvas.width = wide ? 1920 : 1080;
+  canvas.height = wide ? 1080 : 1920;
+}
 let deck = [], index = 0, elapsed = 0, last = 0, paused = false, login = '';
 let recording = false, clip = null;
 // H.264 MP4 is what phones and Instagram handle; anything else falls back to an image.
-const VIDEO_TYPES = ['video/mp4;codecs=avc1.4d0028', 'video/mp4;codecs=avc1'];
+const VIDEO_TYPES = ['video/mp4;codecs=avc1.4d0028,mp4a.40.2', 'video/mp4'];
 const videoType = window.MediaRecorder && canvas.captureStream && VIDEO_TYPES.find(t => MediaRecorder.isTypeSupported(t));
 
 await Promise.all(['900 40px Unbounded', '500 40px Unbounded', '700 40px "Space Grotesk"'].map(f => document.fonts.load(f))).catch(() => {});
 $('#repo').href = window.REPO_URL;
 
-let loading = false, ticks = 0;
-const glow = $('#glow').getContext('2d');
+let loading = false;
 async function load(user) {
   if (loading) return;
   loading = true;
@@ -34,15 +42,9 @@ async function load(user) {
     deck = buildDeck({ ...summarise(data.collection), login, year: data.year, lines: data.lines });
     $('#bars').innerHTML = deck.map(() => '<i><b></b></i>').join('');
     $('#msg').textContent = '';
-    document.body.classList.add('cut');
-    // Swap scenes while the curtain is closed.
-    setTimeout(() => {
-      $('#start').hidden = true;
-      $('#story').hidden = $('#glow').hidden = false;
-      go(0);
-      canvas.focus();
-      requestAnimationFrame(frame);
-    }, 550);
+    $('#start').hidden = true;
+    $('#ready').hidden = false;
+    $('#who').textContent = `@${login}`;
   } catch (e) {
     loading = false;
     $('#msg').textContent = e.message;
@@ -54,23 +56,25 @@ function go(i) {
   resetClip();
   index = Math.max(0, Math.min(deck.length - 1, i));
   elapsed = 0;
+  boomed = false;
   [...document.querySelectorAll('#bars b')].forEach((b, n) => b.style.width = n < index ? '100%' : '0');
 }
 
 function frame(now) {
   if (!paused) elapsed += Math.min(0.05, (now - (last || now)) / 1000);
   last = now;
-  g.clearRect(0, 0, W, H);
-  deck[index].draw(g, elapsed);
-  if (ticks++ % 4 === 0) glow.drawImage(canvas, 0, 0, 27, 48);
-  document.querySelectorAll('#bars b')[index].style.width = `${Math.min(1, elapsed / DURATION) * 100}%`;
+  if (elapsed < 0) countdown(g, -elapsed);
+  else deck[index].draw(g, elapsed);
+  if (!boomed && elapsed > 0.9) { boomed = true; boom(); }
+  $('#end').hidden = !(index === deck.length - 1 && elapsed > 3);
+  document.querySelectorAll('#bars b')[index].style.width = `${Math.max(0, Math.min(1, elapsed / DURATION)) * 100}%`;
   if (!recording && !clip && elapsed > DURATION && index < deck.length - 1) go(index + 1);
   requestAnimationFrame(frame);
 }
 
 async function send(file) {
   try {
-    if (navigator.canShare?.({ files: [file] })) {
+    if (mode === 'share' && navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], text: `My year in code: ${window.SHORT_URL || location.href}` });
     } else {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
@@ -84,7 +88,7 @@ async function send(file) {
 
 async function shareImage() {
   const off = document.createElement('canvas');
-  off.width = W; off.height = H;
+  off.width = canvas.width; off.height = canvas.height;
   deck[index].draw(off.getContext('2d'), 3);
   const blob = await new Promise(r => off.toBlob(r, 'image/png'));
   await send(new File([blob], `${login}-${deck[index].name}.png`, { type: 'image/png' }));
@@ -107,6 +111,7 @@ function shareVideo() {
   if (clip) return send(clip);
   const name = `${login}-${deck[index].name}.mp4`;
   const stream = canvas.captureStream(30);
+  audioTracks().forEach(t => stream.addTrack(t.clone()));
   const recorder = new MediaRecorder(stream, { mimeType: videoType, videoBitsPerSecond: 8_000_000 });
   const chunks = [];
   let failed = false;
@@ -120,15 +125,16 @@ function shareVideo() {
     lock(false);
     if (failed) { $('#note').textContent = 'Recording stopped. Keep this tab open and try again.'; return; }
     clip = new File(chunks, name, { type: 'video/mp4' });
+    if (mode === 'save') { send(clip); $('#note').textContent = 'Saved to your downloads.'; return; }
     $('#video').textContent = 'Send video';
     $('#note').textContent = 'Your clip is ready. Tap Send video.';
   };
   document.addEventListener('visibilitychange', hidden);
   elapsed = 0;
   lock(true);
-  $('#note').textContent = 'Rolling… 5 seconds';
+  $('#note').textContent = 'Rolling… 6 seconds';
   recorder.start();
-  setTimeout(stop, 5000);
+  setTimeout(stop, 6000);
 }
 
 function pickTheme(name) {
@@ -154,8 +160,23 @@ pickTheme(THEMES[saved] ? saved : 'neon');
 
 $('#start form').onsubmit = e => { e.preventDefault(); load($('#user').value.trim().replace(/^@/, '')); };
 $('#demo').onclick = () => load('');
+$('#go').onclick = () => {
+  startScore();
+  fit();
+  $('#ready').hidden = true;
+  $('#story').hidden = false;
+  go(0);
+  elapsed = -3;
+  last = 0;
+  requestAnimationFrame(frame);
+};
+addEventListener('resize', () => { if (!$('#story').hidden) fit(); });
+$('#sound').onclick = () => { muted = !muted; mute(muted); $('#sound').textContent = muted ? 'Sound off' : 'Sound on'; };
+$('#full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+$('#again').onclick = () => { go(0); elapsed = -3; };
 const sheet = $('#sheet');
-$('#open').onclick = () => { paused = true; sheet.showModal(); };
+for (const [id, m, title] of [['#open', 'share', 'Share this scene'], ['#save', 'save', 'Download this scene']])
+  $(id).onclick = () => { mode = m; resetClip(); $('#sheet h2').textContent = title; paused = true; sheet.showModal(); };
 sheet.onclose = () => { paused = false; };
 sheet.oncancel = e => { if (recording) e.preventDefault(); };
 sheet.onclick = e => { if (e.target === sheet && !recording) sheet.close(); };
