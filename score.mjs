@@ -1,18 +1,40 @@
-// Original score, synthesised live, so there is no music file or licence to worry about.
-let ac, out, tape, timer, beat = 0;
-const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 55, 64], [55, 59, 62]];
-function note(midi, len, vol, type = 'sawtooth', cut = 1200) {
-  const o = ac.createOscillator(), f = ac.createBiquadFilter(), v = ac.createGain(), now = ac.currentTime;
+// Original upbeat track (124 BPM), synthesised live: no music file, no licence to worry about.
+let ac, out, tape, noise, next = 0, step = 0;
+const CHORDS = [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]];
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+function env(t, vol, len) {
+  const v = ac.createGain();
+  v.gain.setValueAtTime(vol, t);
+  v.gain.exponentialRampToValueAtTime(0.001, t + len);
+  v.connect(out);
+  return v;
+}
+function tone(t, midi, len, vol, type, to) {
+  const o = ac.createOscillator();
   o.type = type;
-  o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
-  f.type = 'lowpass';
-  f.frequency.value = cut;
-  v.gain.setValueAtTime(0.0001, now);
-  v.gain.exponentialRampToValueAtTime(vol, now + Math.min(0.3, len / 4));
-  v.gain.exponentialRampToValueAtTime(0.0001, now + len);
-  o.connect(f).connect(v).connect(out);
-  o.start(now);
-  o.stop(now + len);
+  o.frequency.setValueAtTime(hz(midi), t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+  o.connect(env(t, vol, len));
+  o.start(t);
+  o.stop(t + len);
+}
+function hit(t, freq, len, vol) {
+  const n = ac.createBufferSource(), f = ac.createBiquadFilter();
+  n.buffer = noise;
+  f.type = 'highpass';
+  f.frequency.value = freq;
+  n.connect(f).connect(env(t, vol, len));
+  n.start(t);
+  n.stop(t + len);
+}
+// One sixteenth note of the loop.
+function play(i, t) {
+  const c = CHORDS[Math.floor(i / 16) % 4], b = i % 16;
+  if (b % 4 === 0) tone(t, 36, 0.18, 0.7, 'sine', 40);
+  if (b % 8 === 4) hit(t, 1500, 0.18, 0.3);
+  if (b % 2 === 0) hit(t, 8000, b % 4 === 2 ? 0.12 : 0.04, 0.12);
+  if (b % 4 === 2) { tone(t, c[0] - 24, 0.2, 0.16, 'sawtooth'); c.forEach(n => tone(t, n, 0.16, 0.035, 'sawtooth')); }
+  if ([0, 3, 6, 8, 11, 14].includes(b)) tone(t, c[[0, 2, 1][b % 3]] + 12, 0.22, 0.06, 'square');
 }
 export function startScore() {
   if (ac) return ac.resume();
@@ -21,15 +43,17 @@ export function startScore() {
   out.connect(ac.destination);
   tape = ac.createMediaStreamDestination();
   out.connect(tape);
-  timer = setInterval(() => {
-    const chord = CHORDS[Math.floor(beat / 16) % 4];
-    if (beat % 16 === 0) chord.forEach(n => note(n, 4.6, 0.06));
-    if (beat % 4 === 0) note(chord[0] - 24, 0.7, 0.25, 'triangle', 400);
-    note(chord[beat % 3] + 12, 0.35, 0.035, 'square', 1800);
-    beat++;
-  }, 280);
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  next = ac.currentTime + 0.05;
+  setInterval(() => {
+    while (next < ac.currentTime + 0.15) { play(step++, next); next += 60 / 124 / 4; }
+  }, 30);
 }
-// Deep boom for each reveal.
-export const boom = () => { if (ac) { note(33, 2.2, 0.35, 'sawtooth', 300); note(21, 2.5, 0.4, 'sine'); } };
+export const pauseScore = () => ac?.suspend();
+export const resumeScore = () => ac?.resume();
+// Impact as each card lands.
+export const boom = () => { if (ac) { tone(ac.currentTime, 45, 0.7, 0.5, 'sine', 30); hit(ac.currentTime, 3000, 0.5, 0.18); } };
 export const mute = on => { if (out) out.gain.value = on ? 0 : 1; };
 export const audioTracks = () => tape?.stream.getAudioTracks() || [];
