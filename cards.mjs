@@ -1,157 +1,249 @@
 import { personas } from './personas.mjs';
-export let W = 1920, H = 1080;
-export function setSize(wide) { W = wide ? 1920 : 1080; H = wide ? 1080 : 1920; }
+export const W = 1080, H = 1920;
 const HEAD = 'Unbounded, sans-serif', BODY = '"Space Grotesk", sans-serif';
+// Roles stay the same in every theme: blue/violet are deep, orange/pink take dark text, lime is the accent.
 export const THEMES = {
-  neon: { lime: '#d4ff3f', pink: '#ff5ca8', blue: '#3b3bff' },
-  sunset: { lime: '#ffe066', pink: '#ff7a85', blue: '#8a2390' },
-  ocean: { lime: '#b8fff1', pink: '#5bc0ff', blue: '#0b4db1' },
-  mono: { lime: '#ffffff', pink: '#a9a9b0', blue: '#45454c' },
+  neon: { ink: '#111014', paper: '#fff6e9', pink: '#ff5ca8', lime: '#d4ff3f', blue: '#3b3bff', orange: '#ff6a2b', violet: '#8b5cf6' },
+  sunset: { ink: '#1f0f1c', paper: '#fff3e6', pink: '#ff7a85', lime: '#ffe066', blue: '#6a1b6e', orange: '#ff9446', violet: '#a8325a' },
+  ocean: { ink: '#06141f', paper: '#effbff', pink: '#5bc0ff', lime: '#b8fff1', blue: '#0b3d91', orange: '#2ec4b6', violet: '#1f5fae' },
+  mono: { ink: '#0d0d0f', paper: '#f4f4f4', pink: '#a9a9b0', lime: '#ffffff', blue: '#2b2b2f', orange: '#d2d2d7', violet: '#55555c' },
 };
-let theme = THEMES.neon;
-export const setTheme = n => { theme = THEMES[n] || THEMES.neon; };
+let L = 0, T = 0, VW = W, VH = H;
+let ink, paper, pink, lime, blue, orange, violet, clock = 0;
+export function setTheme(name) {
+  ({ ink, paper, pink, lime, blue, orange, violet } = THEMES[name] || THEMES.neon);
+}
+setTheme('neon');
 
-const clamp = v => Math.min(1, Math.max(0, v));
-const ease = (t, d = 0, len = 1) => 1 - (1 - clamp((t - d) / len)) ** 4;
+const ease = (t, delay = 0, dur = 0.9) => 1 - (1 - Math.min(1, Math.max(0, (t - delay) / dur))) ** 4;
 const fmt = n => Math.round(n).toLocaleString('en-US');
+const day = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'none yet';
 
-// Centred line that shrinks to fit. zoom > 1 makes it slam in from large.
-function line(g, str, y, size, color, t, d = 0, { font = HEAD, zoom = 1.15 } = {}) {
-  const a = ease(t, d, 0.6);
-  if (!a) return;
+function text(g, str, x, y, size, color, { font = BODY, weight = 700, max = W - 160, align = 'left', a = 1, rise = 0 } = {}) {
   g.save();
   g.globalAlpha = a;
-  g.translate(W / 2, y);
-  const z = zoom + (1 - zoom) * a;
-  g.scale(z, z);
-  g.font = `${font === HEAD ? 900 : 500} ${size}px ${font}`;
-  const fit = Math.min(1, W * 0.88 / g.measureText(str).width);
-  g.scale(fit, fit);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
   g.fillStyle = color;
-  g.shadowColor = color;
-  g.shadowBlur = font === HEAD ? 40 : 0;
-  g.fillText(str, 0, 0);
+  g.textAlign = align;
+  g.font = `${weight} ${size}px ${font}`;
+  const w = g.measureText(str).width;
+  if (w > max) g.font = `${weight} ${size * max / w}px ${font}`;
+  g.fillText(str, x, y + rise);
   g.restore();
 }
-const small = (g, s, y, t, d, size = 40, color = '#cfccd8') => line(g, s, y, size, color, t, d, { font: BODY, zoom: 1 });
-
-// Night sky: two spotlights and stars flying at the camera.
-function sky(g, t) {
-  g.fillStyle = '#05040a';
-  g.fillRect(0, 0, W, H);
-  [theme.blue, theme.pink].forEach((c, i) => {
-    const x = W * (0.2 + i * 0.6) + Math.sin(t * 0.5 + i * 3) * W * 0.2;
-    const r = g.createRadialGradient(x, i * H, 0, x, i * H, Math.max(W, H) * 0.7);
-    r.addColorStop(0, c + 'aa');
-    r.addColorStop(1, c + '00');
-    g.fillStyle = r;
-    g.fillRect(0, 0, W, H);
-  });
+const big = (g, s, x, y, size, color, o = {}) => text(g, s, x, y, size, color, { font: HEAD, weight: 900, ...o });
+const up = (t, d) => ({ a: ease(t, d), rise: 60 * (1 - ease(t, d)) });
+const fill = (g, c) => { g.fillStyle = c; g.fillRect(L, T, VW, VH); aurora(g, [pink, violet, blue, orange]); sparks(g); };
+function sparks(g) {
+  g.save();
   g.fillStyle = '#fff';
-  for (let i = 0; i < 140; i++) {
-    const z = ((i * 0.7548777 + t * 0.07) % 1) ** 3, a = i * 2.39996;
-    const d = 60 + z * Math.max(W, H) * 0.8;
-    g.globalAlpha = z;
-    g.fillRect(W / 2 + Math.cos(a) * d, H / 2 + Math.sin(a) * d, 2 + z * 6, 2 + z * 6);
+  g.globalAlpha = 0.22;
+  for (let i = 0; i < 70; i++) {
+    const x = L + (i * 0.7548777 % 1) * VW, y = T + VH - ((i * 0.5698403 * VH + clock * (30 + i % 5 * 18)) % VH);
+    g.beginPath(); g.arc(x, y, 3 + i % 4, 0, 7); g.fill();
   }
-  g.globalAlpha = 1;
+  g.restore();
 }
 
-export function countdown(g, left) {
-  g.fillStyle = '#0b0a0f';
-  g.fillRect(0, 0, W, H);
-  g.strokeStyle = '#ffffff55';
-  g.lineWidth = 6;
-  for (const r of [260, 330]) { g.beginPath(); g.arc(W / 2, H / 2, r, 0, 7); g.stroke(); }
-  g.fillStyle = '#ffffff18';
+// Slow drifting colour blobs, drawn behind everything else on the card.
+function aurora(g, colors, strength = 0.42) {
+  colors.forEach((c, i) => {
+    const x = W / 2 + Math.sin(clock * (0.5 + i * 0.13) + i * 1.9) * Math.max(520, VW * 0.45);
+    const y = H / 2 + Math.cos(clock * (0.4 + i * 0.11) + i * 2.6) * 850;
+    const blob = g.createRadialGradient(x, y, 0, x, y, 720);
+    blob.addColorStop(0, c);
+    blob.addColorStop(1, c + '00');
+    g.save();
+    g.globalAlpha = strength;
+    g.fillStyle = blob;
+    g.fillRect(L, T, VW, VH);
+    g.restore();
+  });
+}
+const box = (g, x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+
+function burst(g, x, y, r, points, color, spin) {
+  g.fillStyle = color;
   g.beginPath();
-  g.moveTo(W / 2, H / 2);
-  g.arc(W / 2, H / 2, 330, -Math.PI / 2, -Math.PI / 2 + (1 - (left % 1)) * Math.PI * 2);
+  for (let i = 0; i < points * 2; i++) {
+    const a = spin + i * Math.PI / points, d = i % 2 ? r * 0.72 : r;
+    g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
   g.fill();
-  line(g, String(Math.ceil(left)), H / 2, 260, '#fff', 9);
 }
-
-const GREENS = ['#1b1f27', '#0e4429', '#006d32', '#26a641', '#39d353'];
-function grid(g, s, t, y) {
-  const rows = W > H ? 1 : 2, per = Math.ceil(53 / rows), step = (W * 0.9) / per;
-  const lead = new Date(s.days[0].date + 'T00:00:00Z').getUTCDay(), max = Math.max(1, s.best.count);
-  s.days.forEach((d, i) => {
-    const week = Math.floor((i + lead) / 7), row = Math.floor(week / per);
-    const lvl = d.contributionCount ? Math.min(4, Math.ceil(4 * d.contributionCount / max)) : 0;
-    g.fillStyle = t > 0.4 + i / 200 ? GREENS[lvl] : GREENS[0];
-    g.fillRect(W * 0.05 + (week % per) * step, y + row * step * 8 + ((i + lead) % 7) * step, step - 5, step - 5);
+function rings(g, x, y, colors, step, t) {
+  colors.forEach((c, i) => {
+    g.fillStyle = c;
+    g.beginPath();
+    g.arc(x, y, Math.max(0, (colors.length - i) * step * ease(t, i * 0.08, 1.2) + Math.sin(t * 1.5 + i) * 8), 0, 7);
+    g.fill();
   });
 }
 
-// Each scene is a title card: a whispered setup, a huge reveal, then the punchline.
-function card(g, t, setup, hero, after, joke, color = theme.lime) {
-  const m = H / 2;
-  small(g, setup, m - 230, t, 0.1, 52);
-  line(g, hero, m, 250, color, t, 0.9, { zoom: 2.4 });
-  small(g, after, m + 210, t, 1.6, 56, '#fff');
-  small(g, joke, m + 310, t, 2.6, 40);
+const GREENS = ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353'];
+function calendar(g, s, t) {
+  g.fillStyle = '#0d1117';
+  g.fillRect(L, T, VW, VH);
+  aurora(g, ['#006d32', '#0e4429', '#26a641'], 0.3);
+  big(g, 'Your year,', 80, 250, 84, '#fff', up(t, 0));
+  big(g, 'in green.', 80, 360, 84, '#39d353', up(t, 0.1));
+  // Two half-year blocks, so the squares stay big on a tall card.
+  const lead = new Date(s.days[0].date + 'T00:00:00Z').getUTCDay();
+  const max = Math.max(1, s.best.count), cell = 29, gap = 6;
+  s.days.forEach((d, i) => {
+    const week = Math.floor((i + lead) / 7), half = week < 27 ? 0 : 1;
+    const x = 75 + (week - half * 27) * (cell + gap), y = 500 + half * 340 + ((i + lead) % 7) * (cell + gap);
+    const level = d.contributionCount ? Math.min(4, Math.ceil(4 * d.contributionCount / max)) : 0;
+    box(g, x, y, cell, cell, 6, t > i / 260 ? GREENS[level] : GREENS[0]);
+  });
+  big(g, fmt(s.active * ease(t, 0.3, 1.4)), 80, 1400, 200, '#39d353');
+  text(g, 'days you showed up', 80, 1480, 56, '#fff', up(t, 0.5));
+  text(g, `Biggest day: ${day(s.best.date)}, ${s.best.count} contributions`, 80, 1600, 40, '#8b949e', up(t, 0.8));
 }
 
-const scenes = {
-  title: (g, s, t) => card(g, t, `@${s.login} presents`, String(s.year), 'A year in code', 'Based on a true story.', '#fff'),
-  total: (g, s, t) => card(g, t, 'In a world full of unfinished side projects…', fmt(s.total * ease(t, 0.9, 1.8)), 'contributions were made',
-    s.total > 1000 ? 'Your keyboard has filed a complaint.' : s.total > 200 ? 'A solid, respectable villain origin.' : 'Quality over quantity. Obviously.'),
-  calendar(g, s, t) {
-    line(g, `${fmt(s.active)} days you showed up`, H * 0.2, 80, '#39d353', t, 0.2);
-    grid(g, s, t, H * (W > H ? 0.38 : 0.3));
-    small(g, `Biggest scene: ${s.best.count} contributions in one day`, H * 0.82, t, 2.4, 44);
+const slides = {
+  intro(g, s, t) {
+    fill(g, blue);
+    rings(g, W / 2, 760, [pink, orange, lime, ink], 135, t);
+    big(g, String(s.year), W / 2, 785, 70, paper, { align: 'center', max: 220, ...up(t, 0.4) });
+    big(g, 'WRAPPED', W / 2, 1490, 130, lime, { align: 'center', max: 940, ...up(t, 0.5) });
+    text(g, `@${s.login}, let's see what you did.`, W / 2, 1600, 48, paper, { align: 'center', ...up(t, 0.8) });
   },
-  lines: (g, s, t) => card(g, t, 'The script ran long.', fmt(s.lines.added * ease(t, 0.9, 1.8)), 'lines of code written',
-    `${fmt(s.lines.deleted)} were cut in the edit.`),
-  cast(g, s, t) {
-    small(g, 'Starring', H / 2 - 330, t, 0.1, 52);
-    s.shares.slice(0, 3).forEach((l, i) => {
-      line(g, l.name, H / 2 - 160 + i * 220, 130 - i * 30, [theme.lime, theme.pink, '#fff'][i], t, 0.7 + i * 0.7, { zoom: 1.8 });
-      small(g, ['in the lead role', 'as the sidekick', 'with a brief cameo'][i] + ` · ${l.pct}%`, H / 2 - 60 + i * 220, t, 1 + i * 0.7, 36);
+  total(g, s, t) {
+    fill(g, orange);
+    burst(g, 880, 330, 330, 14, pink, t * 0.25);
+    burst(g, 120, 1640, 380, 9, ink, -t * 0.2);
+    text(g, 'This year you made', 80, 720, 58, ink, up(t, 0));
+    big(g, fmt(s.total * ease(t, 0.2, 1.6)), 70, 990, 270, ink, { max: 940 });
+    big(g, 'contributions', 80, 1110, 80, ink, up(t, 0.5));
+    text(g, `${fmt(s.commits)} commits · ${fmt(s.prs)} PRs · ${fmt(s.issues)} issues`, 80, 1240, 46, ink, up(t, 0.9));
+  },
+  calendar,
+  lines(g, s, t) {
+    fill(g, ink);
+    for (let i = 0; i < 24; i++) {
+      const w = 120 + (i * 397) % 620, x = L + ((i * 233 + t * 40) % (VW + w)) - w;
+      box(g, x, 40 + i * 80, w, 22, 11, ['#232129', '#2b2833', '#1c1b22'][i % 3]);
+    }
+    const l = s.lines;
+    text(g, 'You wrote', 80, 560, 60, paper, up(t, 0));
+    big(g, fmt(l.added * ease(t, 0.2, 1.8)) + (l.partial ? '+' : ''), 70, 830, 230, lime, { max: 940 });
+    big(g, 'lines of code', 80, 950, 76, paper, up(t, 0.4));
+    box(g, 80, 1070, 920 * ease(t, 0.6), 130, 24, pink);
+    text(g, `and deleted ${fmt(l.deleted)}`, 120, 1155, 52, ink, { max: 840, ...up(t, 0.9) });
+    // 50 lines per page, 0.1 mm per sheet
+    text(g, `Printed out, that's ${fmt(l.added / 50)} pages.`, 80, 1350, 52, paper, up(t, 1.1));
+    text(g, `Public, default-branch commits in ${l.repos} repos. Includes generated files.`, 80, 1640, 30, '#8d8a99', up(t, 1.3));
+  },
+  languages(g, s, t) {
+    fill(g, violet);
+    big(g, 'You speak', 80, 300, 90, paper, up(t, 0));
+    big(g, s.shares[0]?.name || 'nothing yet', 80, 440, 120, lime, up(t, 0.1));
+    s.shares.slice(0, 4).forEach((l, i) => {
+      const y = 620 + i * 260, c = [lime, pink, orange, paper][i];
+      box(g, 80, y, Math.max(400, 920 * l.pct / Math.max(1, s.shares[0].pct) * ease(t, 0.3 + i * 0.15)), 200, 40, c);
+      text(g, l.name, 120, y + 90, 60, ink, up(t, 0.6 + i * 0.15));
+      text(g, `${l.pct}% of commits`, 120, y + 155, 40, ink, up(t, 0.7 + i * 0.15));
     });
   },
-  streak: (g, s, t) => card(g, t, 'They said you would stop.', `${fmt(s.streak * ease(t, 0.9, 1.4))} DAYS`, 'in a row. You did not.',
-    s.streak > 30 ? 'Please go outside.' : 'The sequel could go longer.', theme.pink),
-  repo: (g, s, t) => card(g, t, 'One project. You kept going back.', s.repos[0]?.name || 'Untitled', `${fmt(s.repos[0]?.commits || 0)} commits`, 'It was complicated.'),
-  persona(g, s, t) {
-    card(g, t, 'And the award goes to…', s.persona.title.toUpperCase(), s.persona.line, 'Take a bow.');
-    for (let i = 0; i < 120 && t > 1; i++) {
-      g.fillStyle = [theme.lime, theme.pink, theme.blue, '#fff'][i % 4];
-      g.fillRect((i * 331) % W + Math.sin(t * 2 + i) * 30, ((i * 97 + (t - 1) * (250 + i % 7 * 60)) % (H + 40)) - 20, 12, 22);
-    }
+  streak(g, s, t) {
+    fill(g, pink);
+    rings(g, W / 2, 800, [orange, lime, paper], 170, t);
+    big(g, fmt(s.streak * ease(t, 0.3, 1.3)), W / 2, 885, 240, ink, { align: 'center', max: 300 });
+    big(g, 'DAY STREAK', W / 2, 1460, 100, ink, { align: 'center', max: 940, ...up(t, 0.5) });
+    const m = s.months.indexOf(Math.max(...s.months));
+    const name = new Date(Date.UTC(s.year, m)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    text(g, `${name} was your loudest month.`, W / 2, 1590, 50, ink, { align: 'center', ...up(t, 0.9) });
   },
-  finale(g, s, t) {
-    const m = H / 2;
-    line(g, `@${s.login} · ${s.year}`, m - 330, 56, '#fff', t, 0);
-    line(g, s.persona.title, m - 220, 90, theme.lime, t, 0.3);
-    [['contributions', s.total], ['lines written', s.lines.added], ['day streak', s.streak], ['pull requests', s.prs]]
-      .forEach(([label, v], i) => {
-        line(g, `${fmt(v)} ${label}`, m - 60 + i * 100, 54, '#fff', t, 0.6 + i * 0.25);
-      });
-    small(g, s.languages.slice(0, 3).join(' · '), m + 370, t, 1.8, 42, theme.pink);
+  repo(g, s, t) {
+    fill(g, lime);
+    burst(g, W / 2, 1600, 620, 24, blue, t * 0.15);
+    text(g, 'You could not leave', 80, 330, 62, ink, up(t, 0));
+    big(g, s.repos[0]?.name || 'any repo yet', 80, 500, 120, blue, up(t, 0.15));
+    text(g, 'alone.', 80, 610, 62, ink, up(t, 0.3));
+    s.repos.slice(0, 3).forEach((r, i) => {
+      const y = 760 + i * 180;
+      box(g, 80 - 1100 * (1 - ease(t, 0.4 + i * 0.15)), y, 920, 150, 30, ink);
+      big(g, String(i + 1), 120, y + 100, 70, lime, up(t, 0.6 + i * 0.15));
+      text(g, r.name, 230, y + 95, 48, paper, { max: 500, ...up(t, 0.7 + i * 0.15) });
+      text(g, `${fmt(r.commits)} commits`, 960, y + 92, 36, pink, { align: 'right', ...up(t, 0.8 + i * 0.15) });
+    });
+  },
+  persona(g, s, t) {
+    fill(g, ink);
+    [violet, blue, pink, orange].forEach((c, i) => burst(g, W / 2, 760, (500 - i * 90) * ease(t, i * 0.1, 1.2), 16, c, t * 0.2 * (i % 2 ? -1 : 1)));
+    burst(g, W / 2, 760, 130, 5, lime, -Math.PI / 2 + Math.sin(t) * 0.3);
+    text(g, 'Your coder persona is', W / 2, 200, 52, paper, { align: 'center', ...up(t, 0) });
+    const words = s.persona.title.replace('The ', '').split(' ');
+    text(g, 'THE', W / 2, 1370, 56, paper, { align: 'center', font: HEAD, weight: 500, ...up(t, 0.5) });
+    words.forEach((w, i) => big(g, w.toUpperCase(), W / 2, 1500 + i * 130, 120, lime, { align: 'center', max: 940, ...up(t, 0.6 + i * 0.15) }));
+    text(g, s.persona.line, W / 2, 1780, 40, paper, { align: 'center', max: 940, ...up(t, 1) });
+  },
+  summary(g, s, t) {
+    fill(g, paper);
+    box(g, L, T, VW, 620 - T, 0, blue);
+    g.save();
+    g.beginPath();
+    g.rect(L, T, VW, 620 - T);
+    g.clip();
+    aurora(g, [violet, pink], 0.35);
+    g.restore();
+    burst(g, 900, 180, 260, 12, pink, t * 0.2);
+    text(g, `@${s.login} · ${s.year}`, 80, 300, 48, paper, { max: 620 });
+    big(g, s.persona.title, 80, 500, 78, lime, { max: 920 });
+    const stats = [['contributions', s.total], ['lines written', s.lines.added], ['day streak', s.streak], ['pull requests', s.prs]];
+    stats.forEach(([label, v], i) => {
+      const x = 80 + (i % 2) * 480, y = 800 + Math.floor(i / 2) * 260;
+      big(g, fmt(v), x, y, 96, ink, { max: 420, ...up(t, i * 0.1) });
+      text(g, label, x, y + 65, 40, '#5b5866', up(t, i * 0.1));
+    });
+    const max = Math.max(1, ...s.months);
+    s.months.forEach((n, i) => {
+      const h = Math.max(12, 220 * n / max * ease(t, 0.3 + i * 0.04));
+      box(g, 80 + i * 78, 1540 - h, 60, h, 14, [pink, orange, violet, blue][i % 4]);
+      text(g, 'JFMAMJJASOND'[i], 110 + i * 78, 1600, 32, '#5b5866', { align: 'center' });
+    });
+    text(g, 'Top languages', 80, 1720, 34, '#5b5866');
+    text(g, s.languages.slice(0, 3).join(' · ') || 'none yet', 80, 1790, 50, ink);
   },
 };
+
+function footer(g, name) {
+  const link = window.SHORT_URL || (location.protocol.startsWith('http') ? location.host + location.pathname.replace(/\/(index\.html)?$/, '') : '');
+  if (!link) return;
+  const [bg, fg] = { total: [ink, orange], calendar: ['#161b22', '#39d353'], streak: [ink, pink], repo: [ink, lime], summary: [blue, lime] }[name] || [lime, ink];
+  g.font = `700 34px ${BODY}`;
+  const w = Math.min(920, g.measureText(link).width + 72);
+  box(g, (W - w) / 2, 1826, w, 68, 34, bg);
+  text(g, link, W / 2, 1872, 34, fg, { align: 'center', max: w - 72 });
+}
+
+// Fit the 1080x1920 layout into any canvas. canvas.pad keeps space clear for the controls.
+function place(g, zoom = 1) {
+  const c = g.canvas, pad = c.pad || 0, k = Math.min(c.width / W, (c.height - pad) / H);
+  const ox = (c.width - W * k) / 2, oy = (c.height - pad - H * k) / 2;
+  g.setTransform(k, 0, 0, k, ox, oy);
+  L = -ox / k; T = -oy / k; VW = c.width / k; VH = c.height / k;
+  g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
+  g.textBaseline = 'alphabetic';
+}
+export function countdown(g, left) {
+  place(g);
+  clock = 3 - left;
+  fill(g, ink);
+  rings(g, W / 2, H / 2, [blue, pink, ink], 160, 1 - (left % 1) + 0.3);
+  big(g, String(Math.ceil(left)), W / 2, H / 2 + 80, 220, paper, { align: 'center' });
+}
 
 export function buildDeck(s) {
   s.persona = personas.find(p => p.match(s));
-  return Object.entries(scenes)
-    .filter(([n]) => n !== 'lines' || s.lines.added > 0)
-    .map(([name, fn]) => ({ name, draw(g, t) {
-      sky(g, t);
-      g.save();
-      // Camera: slow push in, plus a shake when the big reveal lands.
-      const z = 1 + Math.min(t, 7) * 0.006, k = t > 1.1 && t < 1.5 ? (1.5 - t) * 30 : 0;
-      g.translate(W / 2 + Math.sin(t * 90) * k, H / 2 + Math.cos(t * 70) * k);
-      g.scale(z, z);
-      g.translate(-W / 2, -H / 2);
-      fn(g, s, t);
-      g.restore();
-      const link = window.SHORT_URL || (location.protocol.startsWith('http') ? location.host + location.pathname.replace(/\/(index\.html)?$/, '') : '');
-      small(g, link, H - 45, 9, 0, 28, theme.lime);
-      // Fade in from black.
-      g.fillStyle = `rgba(0,0,0,${1 - ease(t, 0, 0.5)})`;
-      g.fillRect(0, 0, W, H);
+  return Object.entries(slides)
+    .filter(([name]) => name !== 'lines' || s.lines.added > 0)
+    .map(([name, draw]) => ({ name, draw(g, t) {
+      place(g, 1 + 0.08 * (1 - ease(t, 0, 0.7)));
+      clock = t;
+      draw(g, s, t);
+      footer(g, name);
+      g.fillStyle = `rgba(0,0,0,${1 - ease(t, 0, 0.4)})`;
+      g.fillRect(L - W, T - H, VW + 2 * W, VH + 2 * H);
     } }));
 }
