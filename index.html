@@ -64,6 +64,13 @@ body.cut::before,body.cut::after{animation:cut 1.2s ease-in-out}
 @keyframes rise{from{opacity:0;transform:translateY(40px)}}
 @keyframes grain{25%{transform:translate(40px,-30px)}50%{transform:translate(-50px,20px)}75%{transform:translate(20px,50px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+#story{position:relative;padding:0;display:block}
+canvas#card{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+#bars{position:absolute;z-index:1;inset:max(10px,env(safe-area-inset-top)) 14px auto;filter:drop-shadow(0 0 3px #000a)}
+#dock{position:absolute;z-index:1;inset:auto 8px max(8px,env(safe-area-inset-bottom))}
+#dock button{background-color:#000b}#dock button.main{background:var(--accent)}
+.sizes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.size[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
 </style>
 </head>
 <body>
@@ -87,11 +94,11 @@ body.cut::before,body.cut::after{animation:cut 1.2s ease-in-out}
 <div id="story" hidden>
   <div id="bars"></div>
   <canvas id="card" tabindex="0" aria-label="Your year. Use arrow keys to move."></canvas>
+  <div id="dock">
   <div id="end" hidden>
     <a id="repo" class="main" target="_blank" rel="noopener">★ Star on GitHub</a>
     <button id="again">Watch again</button>
   </div>
-  <div id="dock">
     <div id="themes" role="group" aria-label="Colour theme"></div>
     <button id="sound">Sound on</button>
     <button id="full">Full screen</button>
@@ -101,6 +108,7 @@ body.cut::before,body.cut::after{animation:cut 1.2s ease-in-out}
 </div>
 <dialog id="sheet" aria-label="Share this scene">
   <h2>Share this scene</h2>
+  <div class="sizes"><button class="size" id="tall">Phone 9:16</button><button class="size" id="wide">PC 16:9</button></div>
   <button id="share" class="main">Image</button>
   <button id="video">Video</button>
   <p id="note" role="status"></p>
