@@ -1,20 +1,12 @@
 import { summarise, demoData } from './stats.mjs';
-import { buildDeck, countdown, setSize, setTheme, THEMES } from './cards.mjs';
-import { startScore, boom, mute, audioTracks } from './score.mjs';
+import { buildDeck, countdown, setTheme, THEMES } from './cards.mjs';
+import { startScore, pauseScore, resumeScore, boom, mute, audioTracks } from './score.mjs';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#card'), g = canvas.getContext('2d');
 const DURATION = 7;
-let mode = 'share', muted = false, boomed = false;
-function fit() {
-  if (recording) return;
-  const wide = innerWidth > innerHeight;
-  setSize(wide);
-  canvas.width = wide ? 1920 : 1080;
-  canvas.height = wide ? 1080 : 1920;
-}
-let deck = [], index = 0, elapsed = 0, last = 0, paused = false, login = '';
-let recording = false, clip = null;
+let wide = innerWidth > innerHeight, rec = null, clip = null, mode = 'share', muted = false, boomed = false;
+let deck = [], index = 0, elapsed = 0, last = 0, paused = false, login = '', recording = false;
 // H.264 MP4 is what phones and Instagram handle; anything else falls back to an image.
 const VIDEO_TYPES = ['video/mp4;codecs=avc1.4d0028,mp4a.40.2', 'video/mp4'];
 const videoType = window.MediaRecorder && canvas.captureStream && VIDEO_TYPES.find(t => MediaRecorder.isTypeSupported(t));
@@ -61,11 +53,15 @@ function go(i) {
 }
 
 function frame(now) {
-  if (!paused) elapsed += Math.min(0.05, (now - (last || now)) / 1000);
+  if (!paused || recording) elapsed += Math.min(0.05, (now - (last || now)) / 1000);
   last = now;
+  const dpr = Math.min(devicePixelRatio, 2), cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  canvas.pad = ($('#dock').offsetHeight + 12) * dpr;
+  if (rec) deck[index].draw(rec, elapsed);
   if (elapsed < 0) countdown(g, -elapsed);
   else deck[index].draw(g, elapsed);
-  if (!boomed && elapsed > 0.9) { boomed = true; boom(); }
+  if (!boomed && elapsed > 0.1) { boomed = true; boom(); }
   $('#end').hidden = !(index === deck.length - 1 && elapsed > 3);
   document.querySelectorAll('#bars b')[index].style.width = `${Math.max(0, Math.min(1, elapsed / DURATION)) * 100}%`;
   if (!recording && !clip && elapsed > DURATION && index < deck.length - 1) go(index + 1);
@@ -86,9 +82,11 @@ async function send(file) {
   }
 }
 
+function output() {
+  return Object.assign(document.createElement('canvas'), wide ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 });
+}
 async function shareImage() {
-  const off = document.createElement('canvas');
-  off.width = canvas.width; off.height = canvas.height;
+  const off = output();
   deck[index].draw(off.getContext('2d'), 3);
   const blob = await new Promise(r => off.toBlob(r, 'image/png'));
   await send(new File([blob], `${login}-${deck[index].name}.png`, { type: 'image/png' }));
@@ -102,7 +100,7 @@ function resetClip() {
 
 function lock(on) {
   recording = on;
-  document.querySelectorAll('#sheet button, #themes button').forEach(b => b.disabled = on);
+  document.querySelectorAll('#sheet button, #themes button, #sheet .size').forEach(b => b.disabled = on);
 }
 
 // Recording takes a few seconds, and browsers only open the share sheet right after a tap,
@@ -110,7 +108,10 @@ function lock(on) {
 function shareVideo() {
   if (clip) return send(clip);
   const name = `${login}-${deck[index].name}.mp4`;
-  const stream = canvas.captureStream(30);
+  const off = output();
+  rec = off.getContext('2d');
+  deck[index].draw(rec, 0);
+  const stream = off.captureStream(30);
   audioTracks().forEach(t => stream.addTrack(t.clone()));
   const recorder = new MediaRecorder(stream, { mimeType: videoType, videoBitsPerSecond: 8_000_000 });
   const chunks = [];
@@ -122,6 +123,7 @@ function shareVideo() {
   recorder.onstop = () => {
     document.removeEventListener('visibilitychange', hidden);
     stream.getTracks().forEach(t => t.stop());
+    rec = null;
     lock(false);
     if (failed) { $('#note').textContent = 'Recording stopped. Keep this tab open and try again.'; return; }
     clip = new File(chunks, name, { type: 'video/mp4' });
@@ -160,9 +162,18 @@ pickTheme(THEMES[saved] ? saved : 'neon');
 
 $('#start form').onsubmit = e => { e.preventDefault(); load($('#user').value.trim().replace(/^@/, '')); };
 $('#demo').onclick = () => load('');
+function pickSize(w) {
+  wide = w;
+  resetClip();
+  $('#tall').setAttribute('aria-pressed', !w);
+  $('#wide').setAttribute('aria-pressed', w);
+}
+$('#tall').onclick = () => pickSize(false);
+$('#wide').onclick = () => pickSize(true);
+pickSize(wide);
+document.addEventListener('visibilitychange', () => document.hidden ? pauseScore() : resumeScore());
 $('#go').onclick = () => {
   startScore();
-  fit();
   $('#ready').hidden = true;
   $('#story').hidden = false;
   go(0);
@@ -170,7 +181,6 @@ $('#go').onclick = () => {
   last = 0;
   requestAnimationFrame(frame);
 };
-addEventListener('resize', () => { if (!$('#story').hidden) fit(); });
 $('#sound').onclick = () => { muted = !muted; mute(muted); $('#sound').textContent = muted ? 'Sound off' : 'Sound on'; };
 $('#full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 $('#again').onclick = () => { go(0); elapsed = -3; };
